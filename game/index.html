@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tidebound Duel — a card game of the drowned court</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; user-select:none; }
+  html,body { height:100%; overflow:hidden; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif;
+    background: radial-gradient(1200px 700px at 50% -10%, #1d4e5e 0%, #0b2e3d 45%, #051a26 100%);
+    color:#eaf6f4;
+  }
+  #app { position:relative; width:100vw; height:100vh; min-width:1024px; min-height:640px; }
+  .bubbles { position:absolute; inset:0; pointer-events:none; opacity:.5; }
+  .bubble { position:absolute; border-radius:50%; border:1px solid rgba(190,240,235,.35);
+    background:radial-gradient(circle at 32% 30%, rgba(255,255,255,.5), rgba(255,255,255,.02) 60%);
+    animation: rise linear infinite; }
+  @keyframes rise { from{ transform:translateY(20px);} to{ transform:translateY(-110vh);} }
+
+  /* ---------- screens ---------- */
+  .screen { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; z-index:5; }
+  .screen.active { display:flex; }
+  .title-art { font-size:110px; filter:drop-shadow(0 10px 24px rgba(0,0,0,.55)); animation: floaty 3.2s ease-in-out infinite; }
+  @keyframes floaty { 0%,100%{transform:translateY(0) rotate(-2deg);} 50%{transform:translateY(-14px) rotate(2deg);} }
+  h1.logo { font-size:76px; letter-spacing:6px; margin:6px 0 2px;
+    background:linear-gradient(180deg,#fff8d6,#f3c969 55%,#b97f2a); -webkit-background-clip:text; background-clip:text; color:transparent;
+    text-shadow:0 2px 0 rgba(0,0,0,.15); }
+  .tagline { font-style:italic; font-size:20px; color:#bfe6df; margin-bottom:26px; }
+  .btn { font-family:inherit; cursor:pointer; border:2px solid #f3c969; color:#1c1405;
+    background:linear-gradient(180deg,#ffe9a8,#f3c969); border-radius:999px;
+    padding:14px 44px; font-size:22px; font-weight:bold; letter-spacing:1px;
+    box-shadow:0 6px 18px rgba(0,0,0,.45), inset 0 1px 0 #fffbe8; transition:transform .12s, filter .12s; }
+  .btn:hover { transform:translateY(-2px) scale(1.03); filter:brightness(1.07); }
+  .btn:active { transform:translateY(1px); }
+  .btn.small { padding:9px 26px; font-size:17px; }
+  .btn:disabled { filter:grayscale(.8) brightness(.7); cursor:not-allowed; transform:none; }
+  .howto { margin-top:26px; max-width:640px; text-align:center; line-height:1.55; color:#cfe9e4; font-size:16px;
+    background:rgba(4,26,36,.55); border:1px solid rgba(243,201,105,.35); border-radius:14px; padding:14px 22px; }
+  .howto b { color:#ffe9a8; }
+  .end-title { font-size:84px; letter-spacing:4px; margin:10px 0; }
+  .win-title { background:linear-gradient(180deg,#fff8d6,#f3c969 60%,#b97f2a); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lose-title { color:#9fc6cf; }
+  .end-sub { font-size:21px; font-style:italic; color:#cfe9e4; margin-bottom:28px; text-align:center; line-height:1.5; }
+
+  /* ---------- board ---------- */
+  #board { position:absolute; inset:0; display:none; flex-direction:column; padding:10px 18px 8px; z-index:4; }
+  #board.active { display:flex; }
+  .hero-row { display:flex; align-items:center; gap:16px; height:86px; }
+  .hero { display:flex; align-items:center; gap:12px; background:rgba(4,26,36,.62);
+    border:1px solid rgba(243,201,105,.4); border-radius:16px; padding:8px 18px 8px 10px; min-width:300px; }
+  .hero .face { font-size:46px; width:64px; height:64px; display:flex; align-items:center; justify-content:center;
+    border-radius:50%; background:radial-gradient(circle at 35% 30%, #2e7d8f, #0e3a4c); border:2px solid #f3c969; }
+  .hero .name { font-size:20px; font-weight:bold; letter-spacing:.5px; }
+  .hero .sub { font-size:13px; color:#a9d3cc; font-style:italic; }
+  .hp { margin-left:auto; text-align:center; }
+  .hp .heart { font-size:30px; line-height:1; }
+  .hp .num { font-size:26px; font-weight:bold; color:#ffd9d9; }
+  .hp.low .num { color:#ff7b7b; animation:pulse 1s infinite; }
+  @keyframes pulse { 50%{ transform:scale(1.18);} }
+  .mana { display:flex; gap:5px; align-items:center; }
+  .gem { width:22px; height:22px; border-radius:6px; transform:rotate(45deg);
+    background:linear-gradient(135deg,#9be7ff,#1e88c7); border:1px solid #dff6ff; box-shadow:0 0 8px rgba(80,190,255,.8); }
+  .gem.spent { background:#17384a; border-color:#2c5568; box-shadow:none; }
+  .mana-label { font-size:16px; color:#bfe6df; margin-right:4px; }
+  .deck-info { font-size:15px; color:#a9d3cc; background:rgba(4,26,36,.55); padding:8px 14px; border-radius:12px;
+    border:1px solid rgba(169,211,204,.3); }
+  .spacer { flex:1; }
+  #turn-banner { font-size:19px; font-weight:bold; letter-spacing:2px; color:#ffe9a8; text-transform:uppercase;
+    text-shadow:0 2px 8px rgba(0,0,0,.6); }
+
+  .field { flex:1; display:flex; flex-direction:column; justify-content:center; gap:10px; position:relative; }
+  .field::before { content:""; position:absolute; left:4%; right:4%; top:50%; height:2px;
+    background:linear-gradient(90deg,transparent,rgba(243,201,105,.55),transparent); }
+  .row-label { text-align:center; font-size:13px; letter-spacing:3px; color:rgba(191,230,223,.65); text-transform:uppercase; }
+  .minion-row { display:flex; justify-content:center; gap:16px; min-height:158px; align-items:center; }
+  .empty-slot { width:118px; height:150px; border:2px dashed rgba(191,230,223,.22); border-radius:14px;
+    display:flex; align-items:center; justify-content:center; color:rgba(191,230,223,.35); font-size:26px; }
+
+  /* ---------- cards ---------- */
+  .card { position:relative; width:132px; height:184px; border-radius:14px; cursor:pointer; flex:none;
+    background:linear-gradient(165deg,#fdf6dd 0%,#f3e2b3 55%,#e4c887 100%);
+    border:3px solid #8a6420; box-shadow:0 10px 22px rgba(0,0,0,.5);
+    transition:transform .15s, box-shadow .15s, filter .15s; color:#2a1d08; }
+  .card .cost { position:absolute; top:-10px; left:-10px; width:38px; height:38px; border-radius:10px; transform:rotate(45deg);
+    background:linear-gradient(135deg,#9be7ff,#1e88c7); border:2px solid #eaf9ff; z-index:3;
+    display:flex; align-items:center; justify-content:center; box-shadow:0 3px 8px rgba(0,0,0,.4); }
+  .card .cost span { transform:rotate(-45deg); font-size:20px; font-weight:bold; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.6); }
+  .card .art { height:88px; margin:10px 10px 0; border-radius:10px; display:flex; align-items:center; justify-content:center;
+    font-size:58px; border:2px solid rgba(138,100,32,.55); }
+  .card .cname { text-align:center; font-weight:bold; font-size:15.5px; margin:6px 4px 2px; line-height:1.1; }
+  .card .ctext { text-align:center; font-size:12.5px; font-style:italic; color:#5b4517; margin:0 8px; line-height:1.25; min-height:30px; }
+  .card .stats { position:absolute; bottom:-9px; left:0; right:0; display:flex; justify-content:space-between; padding:0 6px; }
+  .stat { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size:19px; font-weight:bold; color:#fff; border:2px solid #fff3d6; box-shadow:0 3px 8px rgba(0,0,0,.45); }
+  .stat.atk { background:radial-gradient(circle at 35% 30%,#ffb347,#c75b12); }
+  .stat.hpstat { background:radial-gradient(circle at 35% 30%,#ff8f8f,#b01e2e); }
+  .card.spell { background:linear-gradient(165deg,#e7dcff 0%,#c3aef2 55%,#9a7ede 100%); border-color:#4c3483; }
+  .card.spell .ctext { color:#38255e; }
+  .card.unaffordable { filter:grayscale(.75) brightness(.72); cursor:not-allowed; }
+  .card.playable:hover { transform:translateY(-26px) scale(1.07); z-index:6; box-shadow:0 22px 34px rgba(0,0,0,.6); }
+  .card.selected { transform:translateY(-26px) scale(1.07); outline:4px solid #ffe9a8; z-index:6; }
+  .card.targetable { outline:4px solid #ffdf6b; animation:glow 1s infinite; cursor:crosshair; }
+  @keyframes glow { 50%{ box-shadow:0 0 26px 6px rgba(255,223,107,.85);} }
+  .minion { width:118px; height:150px; }
+  .minion .art { height:72px; font-size:48px; }
+  .minion .cname { font-size:13.5px; }
+  .minion .ctext { display:none; }
+  .minion.ready { outline:3px solid rgba(140,255,170,.9); }
+  .minion.attacking { outline:4px solid #ffe9a8; transform:scale(1.08); }
+  .minion.sick { filter:saturate(.55) brightness(.88); }
+  .dmg-float { position:absolute; font-size:34px; font-weight:bold; color:#ff6b6b; z-index:20; pointer-events:none;
+    text-shadow:0 2px 4px #000; animation: floatUp 1s ease-out forwards; }
+  @keyframes floatUp { to { transform:translateY(-56px); opacity:0; } }
+  .shake { animation: shake .4s; }
+  @keyframes shake { 20%{transform:translateX(-7px);} 45%{transform:translateX(6px);} 70%{transform:translateX(-4px);} }
+
+  #hand-row { display:flex; align-items:flex-end; gap:14px; height:212px; }
+  #hand { flex:1; display:flex; justify-content:center; align-items:flex-end; gap:12px; padding-bottom:16px; }
+  #log { width:300px; height:196px; overflow:hidden; background:rgba(4,26,36,.62); border:1px solid rgba(169,211,204,.3);
+    border-radius:14px; padding:10px 14px; font-size:14px; line-height:1.45; color:#cfe9e4; }
+  #log .log-title { color:#ffe9a8; font-weight:bold; letter-spacing:2px; font-size:12px; text-transform:uppercase; margin-bottom:5px; }
+  #controls { width:190px; display:flex; flex-direction:column; gap:12px; align-items:stretch; padding-bottom:16px; }
+  #hint { text-align:center; font-style:italic; color:#bfe6df; font-size:14.5px; min-height:40px; }
+  .opp-hand { display:flex; gap:7px; }
+  .card-back { width:44px; height:62px; border-radius:7px; border:2px solid #f3c969;
+    background:repeating-linear-gradient(45deg,#14455c 0 7px,#0d3347 7px 14px); display:flex; align-items:center; justify-content:center;
+    font-size:22px; box-shadow:0 4px 10px rgba(0,0,0,.45); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bubbles" id="bubbles"></div>
+
+  <!-- TITLE -->
+  <div class="screen active" id="screen-title">
+    <div class="title-art">🐙</div>
+    <h1 class="logo">TIDEBOUND DUEL</h1>
+    <div class="tagline">— a card game of the drowned court —</div>
+    <button class="btn" id="btn-start">⚔️ &nbsp;Begin the Duel</button>
+    <div class="howto">
+      You are the <b>Tidecaller</b>. The <b>Drowned King</b> holds the sunken throne.<br>
+      Spend <b>mana ◆</b> to summon sea-beasts and cast spells. Click a ready beast, then click a target to attack.<br>
+      Bring the King from <b>30 ♥</b> to zero before he drowns you. Guard beasts must be fought first!
+    </div>
+  </div>
+
+  <!-- BOARD -->
+  <div id="board">
+    <div class="hero-row">
+      <div class="hero" id="hero-opp">
+        <div class="face">👑</div>
+        <div><div class="name">The Drowned King</div><div class="sub">ruler of the sunken court</div></div>
+        <div class="hp" id="hp-opp"><div class="heart">❤️</div><div class="num">30</div></div>
+      </div>
+      <div class="opp-hand" id="opp-hand"></div>
+      <div class="spacer"></div>
+      <div id="turn-banner">Your turn</div>
+      <div class="spacer"></div>
+      <div class="deck-info" id="deck-opp">🂠 Deck: 20</div>
+    </div>
+
+    <div class="field">
+      <div>
+        <div class="row-label">— the King's court —</div>
+        <div class="minion-row" id="row-opp"></div>
+      </div>
+      <div>
+        <div class="minion-row" id="row-me"></div>
+        <div class="row-label">— your tide —</div>
+      </div>
+    </div>
+
+    <div class="hero-row" style="height:74px">
+      <div class="hero" id="hero-me">
+        <div class="face">🧜</div>
+        <div><div class="name">You, the Tidecaller</div><div class="sub">voice of the living sea</div></div>
+        <div class="hp" id="hp-me"><div class="heart">❤️</div><div class="num">30</div></div>
+      </div>
+      <div class="mana" id="mana-me"></div>
+      <div class="spacer"></div>
+      <div class="deck-info" id="deck-me">🂠 Deck: 20</div>
+    </div>
+
+    <div id="hand-row">
+      <div id="log"><div class="log-title">⚓ Battle log</div><div id="log-lines"></div></div>
+      <div id="hand"></div>
+      <div id="controls">
+        <div id="hint">Click a card to play it.</div>
+        <button class="btn small" id="btn-end">End Turn ➤</button>
+        <button class="btn small" id="btn-concede" style="filter:grayscale(.4)">🏳 Concede</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WIN -->
+  <div class="screen" id="screen-win">
+    <div class="title-art">🏆</div>
+    <div class="end-title win-title">VICTORY!</div>
+    <div class="end-sub" id="win-sub">The Drowned King sinks beneath the waves.<br>The tide is yours, Tidecaller.</div>
+    <button class="btn" id="btn-again-win">↻ &nbsp;Duel Again</button>
+  </div>
+
+  <!-- LOSE -->
+  <div class="screen" id="screen-lose">
+    <div class="title-art">🌊</div>
+    <div class="end-title lose-title">DROWNED…</div>
+    <div class="end-sub" id="lose-sub">The court keeps its throne — this time.<br>The tide always returns. So can you.</div>
+    <button class="btn" id="btn-again-lose">↻ &nbsp;Try Again</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= Tidebound Duel =================
+   Original card battler. Summon beasts, cast spells,
+   out-trade the Drowned King's court.            */
+
+const CARD_POOL = [
+  // cost, name, emoji, atk, hp, text, kind, hue, effect
+  {cost:1,name:"Reef Sprat",   emoji:"🐟",atk:2,hp:1,text:"Quick and brave.",            kind:"beast", hue:190},
+  {cost:1,name:"Bubble Sprite", emoji:"🫧",atk:1,hp:2,text:"Pops with a giggle.",         kind:"beast", hue:200},
+  {cost:2,name:"Coral Guard",   emoji:"🪸",atk:1,hp:4,text:"🛡 Guard — foes must attack this first.", kind:"beast", hue:350, guard:true},
+  {cost:2,name:"Tide Hound",    emoji:"🦭",atk:3,hp:2,text:"Barks at the moon-tide.",     kind:"beast", hue:210},
+  {cost:2,name:"Pearl Diver",   emoji:"🤿",atk:2,hp:2,text:"Draw a card.",                kind:"beast", hue:170, draw:1},
+  {cost:3,name:"Storm Eel",     emoji:"⚡",atk:4,hp:3,text:"Crackles with sky-fire.",     kind:"beast", hue:45},
+  {cost:3,name:"Shell Knight",  emoji:"🐚",atk:2,hp:5,text:"🛡 Guard — foes must attack this first.", kind:"beast", hue:30, guard:true},
+  {cost:3,name:"Kelp Witch",    emoji:"🧙",atk:3,hp:3,text:"Deal 2 damage to the enemy hero.", kind:"beast", hue:130, heroDmg:2},
+  {cost:4,name:"Great White",   emoji:"🦈",atk:5,hp:4,text:"The reef goes quiet.",        kind:"beast", hue:205},
+  {cost:4,name:"Turtle Titan",  emoji:"🐢",atk:3,hp:7,text:"🛡 Guard — foes must attack this first.", kind:"beast", hue:120, guard:true},
+  {cost:5,name:"Kraken Pup",    emoji:"🦑",atk:6,hp:5,text:"Still teething. On ships.",   kind:"beast", hue:275},
+  {cost:6,name:"Leviathan",     emoji:"🐋",atk:8,hp:8,text:"The deep made flesh.",        kind:"beast", hue:220},
+  {cost:7,name:"Ancient Kraken",emoji:"🐙",atk:9,hp:9,text:"Older than the throne.",      kind:"beast", hue:290},
+  {cost:2,name:"Riptide",       emoji:"🌊",atk:0,hp:0,text:"Deal 3 damage to a beast.",   kind:"spell", hue:195, dmg:3, target:"beast"},
+  {cost:3,name:"Healing Tide",  emoji:"💧",atk:0,hp:0,text:"Restore 6 ♥ to your hero.",  kind:"spell", hue:160, heal:6},
+  {cost:4,name:"Whirlpool",     emoji:"🌀",atk:0,hp:0,text:"Deal 2 damage to ALL enemy beasts.", kind:"spell", hue:230, aoe:2},
+  {cost:5,name:"Tsunami",       emoji:"🌊",atk:0,hp:0,text:"Deal 4 damage to the enemy hero.", kind:"spell", hue:215, heroDmg:4},
+];
+const DECK_RECIPE = [0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,12,13,13,14,15,16,16];
+
+let uid = 1;
+function makeDeck(){
+  const d = DECK_RECIPE.map(i => ({...CARD_POOL[i], uid:uid++}));
+  for(let i=d.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [d[i],d[j]]=[d[j],d[i]]; }
+  return d;
+}
+function newPlayer(){ return { hp:30, mana:0, maxMana:0, deck:makeDeck(), hand:[], board:[] }; }
+
+let me, opp, turn, selectedAttacker, pendingSpell, gameOver, busy;
+
+function log(msg){
+  const el = document.getElementById('log-lines');
+  const div = document.createElement('div'); div.textContent = msg;
+  el.prepend(div);
+  while(el.children.length > 7) el.lastChild.remove();
+}
+function hint(msg){ document.getElementById('hint').textContent = msg; }
+
+function draw(p, n){
+  for(let i=0;i<n;i++){
+    if(p.deck.length===0){ p.hp -= 2; log("🂠 Empty deck! Fatigue −2 ♥"); continue; }
+    if(p.hand.length < 8) p.hand.push(p.deck.pop());
+  }
+}
+function startGame(){
+  me = newPlayer(); opp = newPlayer();
+  turn = 0; selectedAttacker = null; pendingSpell = null; gameOver = false; busy = false;
+  draw(me,4); draw(opp,4);
+  document.getElementById('log-lines').innerHTML = "";
+  log("⚔️ The duel begins! You move first.");
+  show('board');
+  beginMyTurn();
+}
+function show(id){
+  for(const s of ['screen-title','screen-win','screen-lose']) document.getElementById(s).classList.remove('active');
+  document.getElementById('board').classList.toggle('active', id==='board');
+  if(id!=='board') document.getElementById(id).classList.add('active');
+}
+function beginMyTurn(){
+  turn++;
+  me.maxMana = Math.min(10, turn); me.mana = me.maxMana;
+  for(const m of me.board){ m.ready = true; m.sick = false; }
+  draw(me,1);
+  document.getElementById('turn-banner').textContent = "🌊 Your turn · " + turn;
+  hint("Click a card to play it, or a glowing beast to attack.");
+  log("— Turn " + turn + ": your move —");
+  render(); checkEnd();
+}
+
+/* ---------- combat ---------- */
+function guardsOf(p){ return p.board.filter(m=>m.guard); }
+function legalTargets(attackerSide){
+  const foe = attackerSide==='me' ? opp : me;
+  const g = guardsOf(foe);
+  return g.length ? g : [...foe.board, 'hero'];
+}
+function dealDamageToMinion(owner, m, dmg){
+  m.hp -= dmg;
+  if(m.hp <= 0){
+    owner.board = owner.board.filter(x=>x!==m);
+    log("💀 " + m.name + " is swept away!");
+  }
+}
+function floatDmg(anchorEl, text){
+  if(!anchorEl) return;
+  const r = anchorEl.getBoundingClientRect();
+  const d = document.createElement('div'); d.className='dmg-float'; d.textContent=text;
+  d.style.left = (r.left + r.width/2 - 16) + 'px'; d.style.top = (r.top + 6) + 'px';
+  document.body.appendChild(d); setTimeout(()=>d.remove(), 1000);
+  anchorEl.classList.remove('shake'); void anchorEl.offsetWidth; anchorEl.classList.add('shake');
+}
+function attack(attacker, target, side){
+  const foe = side==='me' ? opp : me;
+  attacker.ready = false;
+  if(target === 'hero'){
+    foe.hp -= attacker.atk;
+    log("💥 " + attacker.name + " hits the " + (side==='me'?"King":"Tidecaller") + " for " + attacker.atk + "!");
+    floatDmg(document.getElementById(side==='me'?'hero-opp':'hero-me'), "−"+attacker.atk);
+  } else {
+    log("⚔️ " + attacker.name + " ("+attacker.atk+"/"+attacker.hp+") trades with " + target.name + " ("+target.atk+"/"+target.hp+")");
+    const tEl = document.querySelector('[data-uid="'+target.uid+'"]');
+    floatDmg(tEl, "−"+attacker.atk);
+    dealDamageToMinion(foe, target, attacker.atk);
+    dealDamageToMinion(side==='me'?me:opp, attacker, target.atk);
+  }
+  render(); checkEnd();
+}
+function checkEnd(){
+  if(gameOver) return true;
+  if(opp.hp <= 0){ gameOver = true;
+    document.getElementById('win-sub').innerHTML =
+      "The Drowned King sinks beneath the waves in " + turn + " turns.<br>Your hero stands at " + Math.max(me.hp,0) + " ♥ — the tide is yours, Tidecaller.";
+    setTimeout(()=>show('screen-win'), 650); return true; }
+  if(me.hp <= 0){ gameOver = true;
+    document.getElementById('lose-sub').innerHTML =
+      "The court keeps its throne after " + turn + " turns — the King remains at " + Math.max(opp.hp,0) + " ♥.<br>The tide always returns. So can you.";
+    setTimeout(()=>show('screen-lose'), 650); return true; }
+  return false;
+}
+
+/* ---------- playing cards ---------- */
+function playCard(card, side){
+  const p = side==='me' ? me : opp, foe = side==='me' ? opp : me;
+  p.mana -= card.cost;
+  p.hand = p.hand.filter(c=>c!==card);
+  if(card.kind==='beast'){
+    const m = {...card, ready:false, sick:true};
+    p.board.push(m);
+    log((side==='me'?"🐚 You summon ":"👑 King summons ") + card.name + " ("+card.atk+"/"+card.hp+")");
+    if(card.draw){ draw(p, card.draw); log("🃏 " + card.name + " draws a card."); }
+    if(card.heroDmg){ foe.hp -= card.heroDmg; log("✨ " + card.name + " zaps the hero for " + card.heroDmg + "!"); }
+  } else {
+    log((side==='me'?"✨ You cast ":"👑 King casts ") + card.name + "!");
+    if(card.heal){ p.hp = Math.min(30, p.hp + card.heal); log("💧 Restored " + card.heal + " ♥."); }
+    if(card.heroDmg){ foe.hp -= card.heroDmg; log("🌊 " + card.heroDmg + " damage to the hero!"); }
+    if(card.aoe){ for(const m of [...foe.board]) dealDamageToMinion(foe, m, card.aoe); log("🌀 The whirlpool batters every enemy beast!"); }
+    // targeted damage handled by caller for the player; AI picks in aiTurn
+  }
+  render(); checkEnd();
+}
+
+/* ---------- player input ---------- */
+function onHandCard(card){
+  if(busy || gameOver) return;
+  if(card.cost > me.mana){ hint("Not enough mana ◆ for " + card.name + "."); return; }
+  if(card.kind==='beast' && me.board.length >= 5){ hint("Your tide is full (5 beasts)."); return; }
+  if(card.kind==='spell' && card.target==='beast'){
+    if(opp.board.length===0){ hint("Riptide needs an enemy beast to hit."); return; }
+    pendingSpell = card; selectedAttacker = null;
+    hint("Choose an enemy beast for Riptide (3 damage).");
+    render(); return;
+  }
+  selectedAttacker = null; pendingSpell = null;
+  playCard(card, 'me');
+  hint("Click a card to play it, or a glowing beast to attack.");
+}
+function onMyMinion(m){
+  if(busy || gameOver) return;
+  if(pendingSpell){ hint("Riptide must hit an enemy beast."); return; }
+  if(!m.ready){ hint(m.sick ? m.name + " just arrived — it can attack next turn." : m.name + " already attacked."); return; }
+  selectedAttacker = (selectedAttacker===m) ? null : m;
+  hint(selectedAttacker ? "Now click a highlighted target for " + m.name + "." : "Click a glowing beast to attack.");
+  render();
+}
+function onEnemyMinion(m){
+  if(busy || gameOver) return;
+  if(pendingSpell){
+    const card = pendingSpell; pendingSpell = null;
+    me.mana -= card.cost; me.hand = me.hand.filter(c=>c!==card);
+    log("✨ You cast Riptide on " + m.name + "!");
+    floatDmg(document.querySelector('[data-uid="'+m.uid+'"]'), "−"+card.dmg);
+    dealDamageToMinion(opp, m, card.dmg);
+    hint("Click a card to play it, or a glowing beast to attack.");
+    render(); checkEnd(); return;
+  }
+  if(selectedAttacker){
+    if(!legalTargets('me').includes(m)){ hint("🛡 A Guard beast blocks the way — attack it first!"); return; }
+    const a = selectedAttacker; selectedAttacker = null;
+    attack(a, m, 'me');
+  }
+}
+function onEnemyHero(){
+  if(busy || gameOver || !selectedAttacker) return;
+  if(!legalTargets('me').includes('hero')){ hint("🛡 A Guard beast blocks the way — attack it first!"); return; }
+  const a = selectedAttacker; selectedAttacker = null;
+  attack(a, 'hero', 'me');
+}
+
+/* ---------- AI ---------- */
+const sleep = ms => new Promise(r=>setTimeout(r, ms));
+async function aiTurn(){
+  busy = true; selectedAttacker = null; pendingSpell = null;
+  document.getElementById('turn-banner').textContent = "👑 The King's turn";
+  hint("The Drowned King is plotting…");
+  render();
+  await sleep(750);
+  opp.maxMana = Math.min(10, turn); opp.mana = opp.maxMana;
+  for(const m of opp.board){ m.ready = true; m.sick = false; }
+  draw(opp,1); render();
+  await sleep(550);
+
+  // cast targeted removal on the biggest threat when worthwhile
+  let rip = opp.hand.find(c=>c.kind==='spell' && c.target==='beast' && c.cost<=opp.mana);
+  if(rip && me.board.length){
+    const threat = [...me.board].sort((a,b)=>b.atk-a.atk)[0];
+    if(threat.atk >= 4 || threat.hp <= 3){
+      opp.mana -= rip.cost; opp.hand = opp.hand.filter(c=>c!==rip);
+      log("👑 King casts Riptide on " + threat.name + "!");
+      floatDmg(document.querySelector('[data-uid="'+threat.uid+'"]'), "−"+rip.dmg);
+      dealDamageToMinion(me, threat, rip.dmg);
+      render(); if(checkEnd()){ busy=false; return; }
+      await sleep(650);
+    }
+  }
+  // play cards greedily, biggest first; keep board ≤5
+  let playable = opp.hand.filter(c=>c.cost<=opp.mana && (c.kind!=='beast' || opp.board.length<5))
+                         .sort((a,b)=>b.cost-a.cost);
+  for(const card of playable){
+    if(card.cost > opp.mana) continue;
+    if(card.kind==='beast' && opp.board.length>=5) continue;
+    if(card.kind==='spell' && card.target==='beast') continue;
+    if(card.kind==='spell' && card.heal && opp.hp > 22) continue;
+    if(card.kind==='spell' && card.aoe && me.board.length < 2) continue;
+    playCard(card, 'opp');
+    if(checkEnd()){ busy=false; return; }
+    await sleep(620);
+  }
+  // attack: trade into guards / kill big threats, else go face
+  for(const m of [...opp.board]){
+    if(gameOver) break;
+    if(!m.ready || !opp.board.includes(m)) continue;
+    const targets = legalTargets('opp');
+    const minionTargets = targets.filter(t=>t!=='hero');
+    let choice = null;
+    const killable = minionTargets.filter(t=>t.hp<=m.atk && t.atk>=3).sort((a,b)=>b.atk-a.atk)[0];
+    if(killable) choice = killable;
+    else if(!targets.includes('hero')) choice = minionTargets.sort((a,b)=>a.hp-b.hp)[0];
+    else if(me.hp <= m.atk) choice = 'hero';
+    else {
+      const bigThreat = minionTargets.filter(t=>t.atk>=5 && t.hp<=m.atk)[0];
+      choice = bigThreat || 'hero';
+    }
+    if(choice){ attack(m, choice, 'opp'); await sleep(680); }
+  }
+  busy = false;
+  if(!checkEnd()) beginMyTurn();
+}
+
+/* ---------- rendering ---------- */
+function cardEl(card, opts={}){
+  const d = document.createElement('div');
+  d.className = 'card' + (card.kind==='spell' ? ' spell' : '') + (opts.minion ? ' minion' : '');
+  d.dataset.uid = card.uid;
+  d.innerHTML =
+    '<div class="cost"><span>'+card.cost+'</span></div>' +
+    '<div class="art" style="background:linear-gradient(160deg,hsl('+card.hue+',65%,72%),hsl('+card.hue+',70%,42%))">'+card.emoji+'</div>' +
+    '<div class="cname">'+card.name+'</div>' +
+    '<div class="ctext">'+card.text+'</div>' +
+    (card.kind==='beast'
+      ? '<div class="stats"><div class="stat atk">'+card.atk+'</div><div class="stat hpstat">'+card.hp+'</div></div>' : '');
+  return d;
+}
+function render(){
+  // heroes
+  for(const [p, id] of [[opp,'hp-opp'],[me,'hp-me']]){
+    const el = document.getElementById(id);
+    el.querySelector('.num').textContent = Math.max(p.hp,0);
+    el.classList.toggle('low', p.hp<=8);
+  }
+  document.getElementById('deck-opp').textContent = "🂠 Deck: " + opp.deck.length;
+  document.getElementById('deck-me').textContent  = "🂠 Deck: " + me.deck.length;
+  // mana
+  const manaEl = document.getElementById('mana-me');
+  manaEl.innerHTML = '<span class="mana-label">Mana '+me.mana+'/'+me.maxMana+'</span>';
+  for(let i=0;i<me.maxMana;i++){
+    const g = document.createElement('div'); g.className = 'gem' + (i<me.mana?'':' spent');
+    manaEl.appendChild(g);
+  }
+  // opponent hand (backs)
+  const oh = document.getElementById('opp-hand'); oh.innerHTML='';
+  for(let i=0;i<opp.hand.length;i++){
+    const b=document.createElement('div'); b.className='card-back'; b.textContent='🐙'; oh.appendChild(b);
+  }
+  // boards
+  const targets = selectedAttacker ? legalTargets('me') : [];
+  const rowOpp = document.getElementById('row-opp'); rowOpp.innerHTML='';
+  if(!opp.board.length) rowOpp.innerHTML = '<div class="empty-slot">🌊</div>';
+  for(const m of opp.board){
+    const el = cardEl(m,{minion:true});
+    if(pendingSpell || targets.includes(m)) el.classList.add('targetable');
+    el.onclick = ()=>onEnemyMinion(m);
+    rowOpp.appendChild(el);
+  }
+  const rowMe = document.getElementById('row-me'); rowMe.innerHTML='';
+  if(!me.board.length) rowMe.innerHTML = '<div class="empty-slot">🐚</div>';
+  for(const m of me.board){
+    const el = cardEl(m,{minion:true});
+    if(m.ready && !busy) el.classList.add('ready');
+    if(m.sick) el.classList.add('sick');
+    if(selectedAttacker===m) el.classList.add('attacking');
+    el.onclick = ()=>onMyMinion(m);
+    rowMe.appendChild(el);
+  }
+  document.getElementById('hero-opp').style.outline =
+    (selectedAttacker && targets.includes('hero')) ? '4px solid #ffdf6b' : 'none';
+  document.getElementById('hero-opp').style.cursor =
+    (selectedAttacker && targets.includes('hero')) ? 'crosshair' : 'default';
+  // hand
+  const hand = document.getElementById('hand'); hand.innerHTML='';
+  for(const c of me.hand){
+    const el = cardEl(c);
+    if(c.cost > me.mana || busy) el.classList.add('unaffordable');
+    else el.classList.add('playable');
+    if(pendingSpell===c) el.classList.add('selected');
+    el.onclick = ()=>onHandCard(c);
+    hand.appendChild(el);
+  }
+  document.getElementById('btn-end').disabled = busy || gameOver;
+}
+
+/* ---------- wiring ---------- */
+document.getElementById('btn-start').onclick = startGame;
+document.getElementById('btn-again-win').onclick = startGame;
+document.getElementById('btn-again-lose').onclick = startGame;
+document.getElementById('btn-end').onclick = ()=>{ if(!busy && !gameOver) aiTurn(); };
+document.getElementById('btn-concede').onclick = ()=>{
+  if(gameOver) return; gameOver = true;
+  document.getElementById('lose-sub').innerHTML = "You lower your trident and let the tide take the court.<br>The tide always returns. So can you.";
+  show('screen-lose');
+};
+document.getElementById('hero-opp').onclick = onEnemyHero;
+document.addEventListener('keydown', e=>{
+  if(e.key===' ' || e.key==='Enter'){
+    if(document.getElementById('screen-title').classList.contains('active')) startGame();
+    else if(!busy && !gameOver && document.getElementById('board').classList.contains('active')) aiTurn();
+  }
+  if(e.key==='Escape'){ selectedAttacker=null; pendingSpell=null; if(me) render(); }
+});
+
+/* bubbles */
+(function(){
+  const wrap = document.getElementById('bubbles');
+  for(let i=0;i<26;i++){
+    const b=document.createElement('div'); b.className='bubble';
+    const s = 6 + Math.random()*26;
+    b.style.width=b.style.height=s+'px';
+    b.style.left=(Math.random()*100)+'%'; b.style.top=(60+Math.random()*50)+'%';
+    b.style.animationDuration=(9+Math.random()*14)+'s';
+    b.style.animationDelay=(-Math.random()*14)+'s';
+    wrap.appendChild(b);
+  }
+})();
+
+/* screenshot / demo states: #demo (mid-game), #win, #lose */
+(function(){
+  const h = location.hash;
+  if(h==='#win'){ show('screen-win'); return; }
+  if(h==='#lose'){ show('screen-lose'); return; }
+  if(h==='#demo'){
+    me = newPlayer(); opp = newPlayer();
+    turn = 6; selectedAttacker=null; pendingSpell=null; gameOver=false; busy=false;
+    me.hp=24; opp.hp=19; me.maxMana=6; me.mana=4; opp.maxMana=6; opp.mana=0;
+    const pick=(name)=>({...CARD_POOL.find(c=>c.name===name), uid:uid++});
+    opp.board=[{...pick("Shell Knight"),ready:false,sick:false},
+               {...pick("Storm Eel"),ready:false,sick:false,hp:2},
+               {...pick("Kraken Pup"),ready:false,sick:true}];
+    me.board=[{...pick("Coral Guard"),ready:true,sick:false},
+              {...pick("Great White"),ready:true,sick:false,hp:3},
+              {...pick("Pearl Diver"),ready:false,sick:true}];
+    me.hand=[pick("Leviathan"),pick("Riptide"),pick("Tide Hound"),pick("Healing Tide")];
+    opp.hand=[pick("Turtle Titan"),pick("Whirlpool"),pick("Reef Sprat")];
+    me.deck=me.deck.slice(0,17); opp.deck=opp.deck.slice(0,16);
+    document.getElementById('turn-banner').textContent="🌊 Your turn · 6";
+    show('board');
+    log("⚔️ Great White trades into Storm Eel!");
+    log("👑 King summons Kraken Pup (6/5)");
+    log("🐚 You summon Pearl Diver (2/2)");
+    log("— Turn 6: your move —");
+    hint("Click a glowing beast to attack, or play a card.");
+    render();
+  }
+})();
+</script>
+</body>
+</html>
