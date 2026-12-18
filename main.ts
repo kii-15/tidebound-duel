@@ -27,4 +27,12 @@ const caps = {
 };
 
 writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
-console.log('Tidebound Duel handed in: game/, screenshots/, dossier.json ->', out);
+const shotCount = existsSync(join(here, 'screenshots'))
+  ? ['1-title.jpg', '2-game.jpg', '3-win.jpg', '4-lose.jpg'].filter((f) =>
+      existsSync(join(here, 'screenshots', f)),
+    ).length
+  : 0;
+console.log(
+  `Tidebound Duel handed in: game/, ${shotCount} screenshots, dossier.json ->`,
+  out,
+);
